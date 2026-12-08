@@ -38,6 +38,7 @@ python -m experiments.train --episodes 4000 --seeds 5   # learning curve (CSV + 
 python -m experiments.evaluate --episodes 1000          # RL agent vs baselines
 python -m experiments.compare_search --outages 200      # A* vs BFS vs greedy
 python -m experiments.sensitivity --seeds 5            # reward sensitivity (CSV + PNG)
+python -m experiments.performance                       # speed of each part
 pytest                                                  # tests
 ```
 
@@ -78,6 +79,20 @@ Results are written to `experiments/results/`.
 
 Every setting and seed learns the same act-or-escalate choices, so the results do not depend on the exact reward values in these ranges. The 35 extra minutes of cleanup already make harmful actions costly, so the harm penalty mostly adds to a cost the agent would avoid anyway.
 
+**Performance** (`experiments.performance`): wall-clock times on a laptop (Apple silicon, Python 3.12). Times vary between machines and runs; the order of magnitude is what matters.
+
+| Part | Measure | Result |
+|---|---|---|
+| Search: A\* | accuracy / avg / max hypotheses checked / time per search | 88.5% / 2.6 / 9 / 0.09 ms |
+| Search: BFS | accuracy / avg / max hypotheses checked / time per search | 72.0% / 18.1 / 113 / 0.06 ms |
+| Search: Greedy | accuracy / avg / max hypotheses checked / time per search | 68.5% / 2.8 / 22 / 0.07 ms |
+| Agent (Q-learning) | training time, 4,000 episodes | 0.03 s |
+| Agent (Q-learning) | avg time per decision, 1,000 outages | 0.001 ms |
+| LLM (mock) | avg time per alert set | 0.004 ms |
+| Pipeline | avg time from alerts to decision, animation off (100 incidents) | 0.7 ms |
+
+Search uses the same 200 outages as the comparison above. A\* checks far fewer hypotheses than BFS (at most 9 against 113), but on a graph this small every search finishes in under a tenth of a millisecond, so the gain shows in accuracy and work done rather than in time. With the mock LLM the whole path from alerts to decision takes under a millisecond; the delays in the console are animation only. A real or local LLM would add its own response time to every alert set, and would then be the slowest step by far; it was not timed here because no model was set up.
+
 **Unseen states.** The agent counts how often it saw each state in training and saves the counts with the Q-table. In a state it never saw, it escalates instead of trusting all-zero Q-values (which would pick the first action, restart, by a tie). Training now also includes unfamiliar outages with low search confidence, so every state is visited and the rule is a safety net, not the normal path.
 
 ## Project structure
@@ -94,7 +109,7 @@ app/
   scenarios.py    Ten demo outages modelled on common postmortem failure types, plus random outages
   services.py     Service dependency graph
 frontend/         Incident console (HTML, CSS, JavaScript; no build step)
-experiments/      Training, evaluation and search comparison scripts
+experiments/      Training, evaluation, search comparison, sensitivity and performance scripts
 tests/            pytest suite
 models/           Saved Q-table and lessons (generated)
 ```
